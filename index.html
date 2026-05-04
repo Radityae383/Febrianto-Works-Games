@@ -310,7 +310,6 @@ window.onload = () => {
   updateLanguage(); 
 };
 
-// FIX BUG 2: Canvas Resizing
 window.addEventListener('resize', () => {
     const b = document.getElementById('board');
     const cv = document.getElementById('win-canvas');
@@ -329,7 +328,9 @@ function updateLanguage() {
     const key = el.getAttribute('data-key');
     if (translations[currentLang][key]) el.innerText = translations[currentLang][key];
   });
-  updateScore(); 
+  // Perbaikan Mobile: Update tampilan teks tanpa merusak variabel angka
+  document.getElementById('score-display').innerText = `X: ${scores.X} | O: ${scores.O}`;
+  document.getElementById('streak-display').innerText = translations[currentLang].streak + currentStreak;
 }
 
 function showToast(msg, isReset = false) {
@@ -433,7 +434,6 @@ function handleCellClick(i) {
   makeMove(i, currentPlayer);
 }
 
-// FIX BUG 1: AI Ghost Move Prevention
 function makeMove(i, p) {
   moveHistory.push([...board]);
   board[i] = p;
@@ -609,7 +609,6 @@ function toggleBomb() {
   } 
 }
 
-// FIX BUG 3: Giliran setelah Bom
 function useBomb(i) {
   if (board[i] === '') return;
   sounds.bomb();
@@ -618,7 +617,6 @@ function useBomb(i) {
   bombCount[currentPlayer]--;
   bombActive = false;
   
-  // Giliran pindah setelah bom
   currentPlayer = (currentPlayer === 'X') ? 'O' : 'X';
   
   document.getElementById('bomb-btn').style.background = 'var(--accent)';
@@ -688,10 +686,18 @@ function closeConfirm() {
 }
 
 function executeFullReset() {
+    // Paksa tutup notifikasi achievement jika sedang terbuka di mobile
+    const t = document.getElementById('toast');
+    t.classList.remove('show');
+    
     fullReset();
     campaignLevel = 1;
     closeConfirm();
-    showToast(translations[currentLang].toastReset, true); 
+    
+    // Beri jeda sedikit agar UI mobile sempat bernapas sebelum notifikasi baru muncul
+    setTimeout(() => {
+        showToast(translations[currentLang].toastReset, true); 
+    }, 300);
 }
 
 function backToMenu() { 
