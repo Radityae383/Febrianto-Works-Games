@@ -101,7 +101,7 @@ input:checked + .slider:before { transform: translateX(20px); }
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 
 <div id="toast">
-    <span style="font-size: 2rem;">🏆</span>
+    <span id="toast-icon" style="font-size: 2rem;">🏆</span>
     <div style="text-align: left;">
         <div id="ach-header" class="tr" data-key="achHeader" style="font-size: 0.7rem; color: var(--gold); font-weight: bold;">ACHIEVEMENT UNLOCKED</div>
         <div id="toast-msg" style="font-size: 1rem; font-weight: bold; color: white;">Streak Master!</div>
@@ -136,7 +136,7 @@ input:checked + .slider:before { transform: translateX(20px); }
   <h1>ULTRA TTT</h1>
   <p id="menu-subtitle" class="tr" data-key="menuSubtitle" style="color: #94a3b8; font-size: 0.8rem; margin-bottom: 20px;">The Next Gen Tic Tac Toe</p>
   <div class="card">
-      <p id="streak-display" class="tr" data-key="streak" style="color:var(--gold); font-weight: bold; margin-bottom:10px">Streak: 0</p>
+      <p id="streak-display" style="color:var(--gold); font-weight: bold; margin-bottom:10px">Streak: 0</p>
       <button onclick="startCampaign()" class="tr" data-key="btnCampaign" style="background:var(--gold); color:black; margin-bottom:15px;">🚀 MODE CAMPAIGN</button>
       <div style="height:1px; background:rgba(255,255,255,0.1); margin:10px 0;"></div>
 
@@ -220,7 +220,7 @@ let board = [], size = 3, currentPlayer = 'X', gameActive = true;
 let isAiMode = false, aiDifficulty = 'easy', scores = {X:0, O:0}, currentStreak = 0, lastWinner = '';
 let bombCount = {X:1, O:1}, bombActive = false, moveHistory = [], campaignActive = false, campaignLevel = 1, currentLang = 'en';
 let aiTimeout = null;
-let winningIndices = null; // Store for redraws
+let winningIndices = null; 
 
 // --- AUDIO SYSTEM ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -274,7 +274,8 @@ const translations = {
     confirmDesc: "Are you sure? This will delete all scores, streaks, and campaign progress forever.",
     confirmYes: "YES, RESET",
     confirmNo: "CANCEL",
-    toastReset: "All data cleared!"
+    toastReset: "All data cleared!",
+    sysHeader: "SYSTEM"
   },
   id: {
     splashPresents: "DIPERSEMBAHKAN OLEH", menuSubtitle: "Tic Tac Toe Generasi Baru", btnStart: "MULAI GAME", btnSettings: "PENGATURAN",
@@ -299,7 +300,8 @@ const translations = {
     confirmDesc: "Kamu yakin? Ini akan menghapus semua skor, streak, dan progres kampanye selamanya.",
     confirmYes: "YA, HAPUS",
     confirmNo: "BATAL",
-    toastReset: "Semua data telah dihapus!"
+    toastReset: "Semua data telah dihapus!",
+    sysHeader: "SISTEM"
   }
 };
 
@@ -308,16 +310,15 @@ window.onload = () => {
   updateLanguage(); 
 };
 
-// Fix for Canvas Redraw on Resize
+// FIX BUG 2: Canvas Resizing
 window.addEventListener('resize', () => {
-    if (gameActive === false && winningIndices) {
-        drawWinLine(winningIndices);
-    } else {
-        const b = document.getElementById('board');
-        const cv = document.getElementById('win-canvas');
-        if (b && cv) {
-            cv.width = b.offsetWidth;
-            cv.height = b.offsetHeight;
+    const b = document.getElementById('board');
+    const cv = document.getElementById('win-canvas');
+    if (b && cv) {
+        cv.width = b.offsetWidth;
+        cv.height = b.offsetHeight;
+        if (gameActive === false && winningIndices) {
+            drawWinLine(winningIndices);
         }
     }
 });
@@ -328,10 +329,22 @@ function updateLanguage() {
     const key = el.getAttribute('data-key');
     if (translations[currentLang][key]) el.innerText = translations[currentLang][key];
   });
+  updateScore(); 
 }
 
-function showToast(msg) {
+function showToast(msg, isReset = false) {
     const t = document.getElementById('toast');
+    const header = document.getElementById('ach-header');
+    const icon = document.getElementById('toast-icon');
+
+    if(isReset) {
+        header.innerText = translations[currentLang].sysHeader;
+        icon.innerText = "⚙️";
+    } else {
+        header.innerText = translations[currentLang].achHeader;
+        icon.innerText = "🏆";
+    }
+
     document.getElementById('toast-msg').innerText = msg;
     sounds.achievement();
     t.classList.add('show');
@@ -391,7 +404,8 @@ function initGame() {
   updateStatus();
   
   const cv = document.getElementById('win-canvas');
-  cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
 }
 
 function createBoard() {
@@ -419,6 +433,7 @@ function handleCellClick(i) {
   makeMove(i, currentPlayer);
 }
 
+// FIX BUG 1: AI Ghost Move Prevention
 function makeMove(i, p) {
   moveHistory.push([...board]);
   board[i] = p;
@@ -431,16 +446,20 @@ function makeMove(i, p) {
 
   const winData = checkWin(p);
   if (winData) {
+    gameActive = false;
+    clearTimeout(aiTimeout); 
     winningIndices = winData;
     drawWinLine(winData);
     endGame(p + translations[currentLang].wins);
   } else if (board.every(c => c !== '')) {
+    gameActive = false;
+    clearTimeout(aiTimeout);
     sounds.draw();
     endGame(translations[currentLang].draw);
   } else {
     currentPlayer = (p === 'X') ? 'O' : 'X';
     updateStatus();
-    if (isAiMode && currentPlayer === 'O') {
+    if (isAiMode && currentPlayer === 'O' && gameActive) {
         aiTimeout = setTimeout(aiMove, 600);
     }
   }
@@ -479,19 +498,22 @@ function checkWin(p) {
 function drawWinLine(indices) {
   const cv = document.getElementById('win-canvas');
   const b = document.getElementById('board');
+  const ctx = cv.getContext('2d');
+  
   cv.width = b.offsetWidth;
   cv.height = b.offsetHeight;
-  const ctx = cv.getContext('2d');
+  
   const cells = document.querySelectorAll('.cell');
-  const start = cells[indices[0]].getBoundingClientRect();
-  const end = cells[indices[indices.length - 1]].getBoundingClientRect();
+  const startCell = cells[indices[0]].getBoundingClientRect();
+  const endCell = cells[indices[indices.length - 1]].getBoundingClientRect();
   const container = b.getBoundingClientRect();
+  
   ctx.strokeStyle = currentPlayer === 'X' ? '#60a5fa' : '#f87171';
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(start.left - container.left + start.width / 2, start.top - container.top + start.height / 2);
-  ctx.lineTo(end.left - container.left + end.width / 2, end.top - container.top + end.height / 2);
+  ctx.moveTo(startCell.left - container.left + startCell.width / 2, startCell.top - container.top + startCell.height / 2);
+  ctx.lineTo(endCell.left - container.left + endCell.width / 2, endCell.top - container.top + endCell.height / 2);
   ctx.stroke();
 }
 
@@ -587,6 +609,7 @@ function toggleBomb() {
   } 
 }
 
+// FIX BUG 3: Giliran setelah Bom
 function useBomb(i) {
   if (board[i] === '') return;
   sounds.bomb();
@@ -594,10 +617,18 @@ function useBomb(i) {
   document.querySelector(`.cell[data-index='${i}']`).innerText = '';
   bombCount[currentPlayer]--;
   bombActive = false;
+  
+  // Giliran pindah setelah bom
+  currentPlayer = (currentPlayer === 'X') ? 'O' : 'X';
+  
   document.getElementById('bomb-btn').style.background = 'var(--accent)';
   document.getElementById('board').classList.add('shake');
   setTimeout(() => document.getElementById('board').classList.remove('shake'), 400);
   updateStatus();
+
+  if (isAiMode && currentPlayer === 'O' && gameActive) {
+      aiTimeout = setTimeout(aiMove, 600);
+  }
 }
 
 function undo() { 
@@ -633,7 +664,7 @@ function updateStatus() {
 
 function updateScore() { 
     document.getElementById('score-display').innerText = `X: ${scores.X} | O: ${scores.O}`; 
-    document.getElementById('streak-display').innerText = (translations[currentLang].streak || "Streak: ") + currentStreak; 
+    document.getElementById('streak-display').innerText = translations[currentLang].streak + currentStreak; 
 }
 
 function resetBoardOnly() { 
@@ -660,7 +691,7 @@ function executeFullReset() {
     fullReset();
     campaignLevel = 1;
     closeConfirm();
-    showToast(translations[currentLang].toastReset);
+    showToast(translations[currentLang].toastReset, true); 
 }
 
 function backToMenu() { 
